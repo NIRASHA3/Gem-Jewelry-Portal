@@ -1,0 +1,388 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  GEMOLOGIST
+  COMPLIANCE
+  FINANCE
+}
+
+enum GemStatus {
+  AVAILABLE
+  RESERVED
+  SOLD
+  HIDDEN
+}
+
+enum OrderStatus {
+  PENDING
+  PAYMENT_CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum Stage {
+  DRAFT
+  SUBMITTED
+  PRELIMINARY_REVIEW
+  NEEDS_INFORMATION
+  DECLINED
+  PREQUALIFIED
+  KYC_PENDING
+  INSPECTION_SCHEDULED
+  ITEM_RECEIVED
+  GEMOLOGIST_REVIEW
+  VALUATION_PENDING
+  OFFERED
+  OFFER_REVIEW_REQUESTED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  OFFER_EXPIRED
+  RETURN_PENDING
+  AGREEMENT_PENDING
+  PAYOUT_PENDING
+  PAID
+  INVENTORY_CREATED
+  COMPLETED
+  CLOSED
+}
+
+enum Kyc {
+  PENDING
+  VERIFIED
+  REJECTED
+  MANUAL_REVIEW
+}
+
+enum Result {
+  PENDING
+  VERIFIED
+  MISMATCH
+  UNABLE_TO_VERIFY
+}
+
+enum OfferStatus {
+  ACTIVE
+  ACCEPTED
+  DECLINED
+  REVIEW_REQUESTED
+  EXPIRED
+}
+
+enum PayStatus {
+  PENDING
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum Source {
+  OWN_GEM
+  COMPANY_GEM
+}
+
+enum DesignStatus {
+  PENDING_REVIEW
+  DESIGN_APPROVED
+  QUOTATION_SENT
+  QUOTATION_ACCEPTED
+  IN_PRODUCTION
+  QUALITY_CHECK
+  READY
+  COMPLETED
+  CLOSED
+}
+
+model User {
+  id           Int                       @id @default(autoincrement())
+  name         String
+  email        String                    @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  orders       Order[]
+  cases        PurchaseSubmission[]
+  checks       SellerVerification[]
+  logs         AuditLog[]
+  designs      CustomJewelryRequest[]
+  appointments InspectionAppointment[]
+  custody      CustodyRecord[]
+  reports      GemologistReport[]
+  values       Valuation[]
+  certificates CertificateVerification[]
+  offers       PurchaseOffer[]
+  payments     SellerPayment[]
+}
+
+model Gem {
+  id                Int                    @id @default(autoincrement())
+  sku               String                 @unique
+  name              String
+  gemType           String
+  caratWeight       Float
+  colour            String
+  clarity           String
+  shape             String
+  cut               String
+  dimensions        String
+  transparency      String
+  origin            String
+  treatment         String
+  certificateLab    String
+  certificateNumber String
+  priceLKR          Float
+  status            GemStatus
+  description       String
+  imageUrl          String
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+  submissionId      Int?                   @unique
+  submission        PurchaseSubmission?    @relation(fields: [submissionId], references: [id])
+  orders            Order[]
+  designs           CustomJewelryRequest[]
+}
+
+model Order {
+  id        Int         @id @default(autoincrement())
+  amount    Float
+  status    OrderStatus
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  userId    Int
+  user      User        @relation(fields: [userId], references: [id])
+  gemId     Int
+  gem       Gem         @relation(fields: [gemId], references: [id])
+}
+
+model PurchaseSubmission {
+  id                   Int                      @id @default(autoincrement())
+  gemType              String
+  declaredWeight       Float
+  dimensions           String
+  colour               String
+  shape                String
+  cut                  String
+  treatment            String
+  origin               String
+  certificateAvailable Boolean
+  certificateLab       String
+  certificateNumber    String
+  askingPrice          Float?
+  ownership            Boolean
+  preferredLocation    String
+  preferredDate        DateTime
+  notes                String
+  status               Stage
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
+  userId               Int
+  user                 User                     @relation(fields: [userId], references: [id])
+  inventory            Gem?
+  media                SubmissionMedia[]
+  kyc                  SellerVerification?
+  inspection           InspectionAppointment?
+  custody              CustodyRecord[]
+  report               GemologistReport?
+  certificate          CertificateVerification?
+  valuation            Valuation?
+  offers               PurchaseOffer[]
+  agreement            SaleAgreement?
+  payment              SellerPayment?
+  logs                 AuditLog[]
+}
+
+model SubmissionMedia {
+  id           Int                @id @default(autoincrement())
+  kind         String
+  url          String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  submissionId Int
+  submission   PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model SellerVerification {
+  id                   Int                @id @default(autoincrement())
+  fullName             String
+  identityType         String
+  identityNumber       String
+  address              String
+  phone                String
+  status               Kyc
+  notes                String
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  userId               Int
+  user                 User               @relation(fields: [userId], references: [id])
+  purchaseSubmissionId Int                @unique
+  submission           PurchaseSubmission @relation(fields: [purchaseSubmissionId], references: [id])
+}
+
+model InspectionAppointment {
+  id                   Int                @id @default(autoincrement())
+  date                 DateTime
+  location             String
+  status               String
+  notes                String
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  assignedGemologistId Int
+  user                 User               @relation(fields: [assignedGemologistId], references: [id])
+  submissionId         Int                @unique
+  submission           PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model CustodyRecord {
+  id           Int                @id @default(autoincrement())
+  action       String
+  fromPerson   String
+  toPerson     String
+  location     String
+  condition    String
+  notes        String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  createdBy    Int
+  user         User               @relation(fields: [createdBy], references: [id])
+  submissionId Int
+  submission   PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model GemologistReport {
+  id                  Int                @id @default(autoincrement())
+  verifiedGemType     String
+  verifiedWeight      Float
+  verifiedDimensions  String
+  verifiedColour      String
+  clarity             String
+  transparency        String
+  verifiedShape       String
+  cutQuality          String
+  treatmentConclusion String
+  originConclusion    String
+  comments            String
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  gemologistId        Int
+  user                User               @relation(fields: [gemologistId], references: [id])
+  submissionId        Int                @unique
+  submission          PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model CertificateVerification {
+  id           Int                @id @default(autoincrement())
+  laboratory   String
+  reportNumber String
+  result       Result
+  verifiedAt   DateTime
+  notes        String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  verifiedBy   Int
+  user         User               @relation(fields: [verifiedBy], references: [id])
+  submissionId Int                @unique
+  submission   PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model Valuation {
+  id                       Int                @id @default(autoincrement())
+  referenceValue           Float
+  recommendedPurchaseValue Float
+  comments                 String
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  gemologistId             Int
+  user                     User               @relation(fields: [gemologistId], references: [id])
+  submissionId             Int                @unique
+  submission               PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model PurchaseOffer {
+  id           Int                @id @default(autoincrement())
+  amount       Float
+  currency     String
+  expiryDate   DateTime
+  status       OfferStatus
+  terms        String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  approvedBy   Int
+  user         User               @relation(fields: [approvedBy], references: [id])
+  submissionId Int
+  submission   PurchaseSubmission @relation(fields: [submissionId], references: [id])
+  agreement    SaleAgreement?
+}
+
+model SaleAgreement {
+  id           Int                @id @default(autoincrement())
+  acceptedAt   DateTime?
+  status       String
+  notes        String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  submissionId Int                @unique
+  submission   PurchaseSubmission @relation(fields: [submissionId], references: [id])
+  offerId      Int                @unique
+  offer        PurchaseOffer      @relation(fields: [offerId], references: [id])
+}
+
+model SellerPayment {
+  id            Int                @id @default(autoincrement())
+  amount        Float
+  paymentMethod String
+  reference     String
+  status        PayStatus
+  paidAt        DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  approvedBy    Int?
+  user          User?              @relation(fields: [approvedBy], references: [id])
+  submissionId  Int                @unique
+  submission    PurchaseSubmission @relation(fields: [submissionId], references: [id])
+}
+
+model AuditLog {
+  id             Int                 @id @default(autoincrement())
+  action         String
+  previousStatus Stage?
+  newStatus      Stage
+  details        String
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  userId         Int
+  user           User                @relation(fields: [userId], references: [id])
+  submissionId   Int?
+  submission     PurchaseSubmission? @relation(fields: [submissionId], references: [id])
+}
+
+model CustomJewelryRequest {
+  id                Int          @id @default(autoincrement())
+  gemSource         Source
+  ownGemDescription String
+  jewelryType       String
+  metal             String
+  metalColour       String
+  size              String
+  style             String
+  engraving         String
+  designNotes       String
+  referenceImage    String
+  status            DesignStatus
+  quotationAmount   Float?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  userId            Int
+  user              User         @relation(fields: [userId], references: [id])
+  gemId             Int?
+  gem               Gem?         @relation(fields: [gemId], references: [id])
+}
